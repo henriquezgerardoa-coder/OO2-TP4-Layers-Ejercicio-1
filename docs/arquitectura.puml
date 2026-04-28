@@ -1,0 +1,119 @@
+@startuml Arquitectura en Capas - TP4
+
+skinparam packageStyle rectangle
+skinparam linetype ortho
+skinparam ArrowColor #333333
+skinparam PackageBorderColor #888888
+skinparam ClassBorderColor #555555
+
+title Diseño en Capas con Inversión de Dependencias
+
+' ─── CAPA: PRESENTACIÓN ───────────────────────────────────────────
+package "ui\n(Presentación)" #E8F5E9 {
+    class AgregarParticipante <<JFrame>> {
+        - useCase: AgregarParticipanteInputPort
+        + AgregarParticipante(useCase)
+        - onBotonCargar()
+    }
+}
+
+' ─── CAPA: APLICACIÓN ─────────────────────────────────────────────
+package "application\n(Casos de Uso)" #E3F2FD {
+    interface AgregarParticipanteInputPort <<input-port>> {
+        + ejecutar(nombre, telefono, region)
+    }
+
+    class AgregarParticipanteUseCase {
+        - repositorio: RepositorioParticipante
+        + AgregarParticipanteUseCase(repositorio)
+        + ejecutar(nombre, telefono, region)
+    }
+}
+
+' ─── CAPA: MODELO (DOMINIO) ───────────────────────────────────────
+package "model\n(Dominio / Núcleo)" #FFF9C4 {
+    class Participante <<final>> {
+        - nombre: String
+        - telefono: String
+        - region: String
+        + {static} crear(nombre, telefono, region): Participante
+        + nombre(): String
+        + telefono(): String
+        + region(): String
+    }
+
+    interface RepositorioParticipante <<port>> {
+        + guardar(participante: Participante)
+    }
+
+    class ErrorDePersistencia <<RuntimeException>> {
+    }
+}
+
+' ─── CAPA: INFRAESTRUCTURA ────────────────────────────────────────
+package "infra\n(Infraestructura)" #FCE4EC {
+    class RepositorioParticipanteDerby <<adapter>> {
+        - dbConn: Connection
+        + RepositorioParticipanteDerby(url, user, password)
+        + guardar(participante)
+        + close()
+    }
+
+    class RepositorioParticipanteEnMemoria <<adapter>> {
+        - participantes: List<Participante>
+        + guardar(participante)
+        + todos(): List<Participante>
+    }
+}
+
+' ─── PUNTO DE COMPOSICIÓN ─────────────────────────────────────────
+package "ar.unrn.tp4\n(Composición)" #F3E5F5 {
+    class Main {
+        + {static} main(args)
+        - {static} crearRepositorio(): RepositorioParticipante
+    }
+}
+
+' ─── DEPENDENCIAS ─────────────────────────────────────────────────
+
+' UI depende del puerto de entrada (no del caso concreto)
+AgregarParticipante --> AgregarParticipanteInputPort : usa
+
+' El caso de uso implementa el puerto de entrada
+AgregarParticipanteUseCase ..|> AgregarParticipanteInputPort : implementa
+
+' Caso de uso depende SOLO del puerto (interfaz del modelo)
+AgregarParticipanteUseCase --> RepositorioParticipante : depende de (interfaz)
+AgregarParticipanteUseCase --> Participante : crea
+
+' Los adaptadores implementan el puerto del modelo (DIP)
+RepositorioParticipanteDerby ..|> RepositorioParticipante : implementa
+RepositorioParticipanteEnMemoria ..|> RepositorioParticipante : implementa
+
+' Infra usa modelo y ErrorDePersistencia
+RepositorioParticipanteDerby --> Participante : lee campos
+RepositorioParticipanteDerby --> ErrorDePersistencia : lanza
+RepositorioParticipanteEnMemoria --> Participante : guarda
+
+' Main arma todo (Composition Root)
+Main --> RepositorioParticipanteDerby : instancia (si Derby disponible)
+Main --> RepositorioParticipanteEnMemoria : instancia (fallback)
+Main --> AgregarParticipanteUseCase : instancia
+Main --> AgregarParticipante : instancia
+
+note bottom of RepositorioParticipante
+  Puerto definido en el dominio.
+  Las capas superiores dependen de
+  esta interfaz, NO de la implementación.
+  (Principio DIP)
+end note
+
+note right of Main
+  Composition Root:
+  único lugar donde se instancian
+  las implementaciones concretas
+  de infraestructura.
+end note
+
+@enduml
+
